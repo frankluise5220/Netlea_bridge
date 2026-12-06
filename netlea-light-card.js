@@ -198,7 +198,7 @@
         '<circle id="arc" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9" ' +
         'stroke-linecap="round"/></svg>' +
         '<div class="mid"><div class="pct" id="pct">--</div>' +
-        '<div class="watt" id="watt"></div><div class="onoff" id="onoff"></div></div></div>' +
+        '<div class="watt" id="watt"></div><div class="onoff" id="onoff"></div></div></div></div>' +
         '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
         '<div id="aux"></div>' +
         '<div id="vox"></div>' +
