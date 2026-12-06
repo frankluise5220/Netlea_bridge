@@ -70,14 +70,18 @@
     ".onoff{font-size:10px;letter-spacing:.06em;color:var(--secondary-text-color);margin-top:1px}",
     ".row{display:flex;align-items:center;gap:6px;margin-top:7px}",
     ".lb{width:22px;font-size:10px;color:var(--secondary-text-color);text-align:right;flex:0 0 auto}",
-    "input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 auto;height:17px;",
+    "input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 auto;height:14px;",
     "margin:0;background:transparent;outline:none;cursor:pointer}",
-    "input[type=range]::-webkit-slider-runnable-track{height:17px;border-radius:5px}",
-    "input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;",
-    "margin-top:2px;border-radius:50%;background:#fff;border:2px solid rgba(0,0,0,.35);",
+    "input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;",
+    "background:linear-gradient(to right,var(--primary-color,#0aa) 0 var(--p,50%),",
+    "var(--divider-color,rgba(0,0,0,.18)) var(--p,50%) 100%)}",
+    "input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;",
+    "margin-top:-2px;border-radius:50%;background:#fff;border:2px solid rgba(0,0,0,.35);",
     "box-shadow:0 1px 2px rgba(0,0,0,.3)}",
-    "input[type=range]::-moz-range-track{height:17px;border-radius:5px}",
-    "input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;",
+    "input[type=range]::-moz-range-track{height:8px;border-radius:4px;",
+    "background:linear-gradient(to right,var(--primary-color,#0aa) 0 var(--p,50%),",
+    "var(--divider-color,rgba(0,0,0,.18)) var(--p,50%) 100%)}",
+    "input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;",
     "background:#fff;border:2px solid rgba(0,0,0,.35)}",
     "#hue::-webkit-slider-runnable-track{background:linear-gradient(to right,",
     "hsl(0,100%,50%),hsl(30,100%,50%),hsl(60,100%,50%),hsl(90,100%,50%),",
@@ -246,6 +250,7 @@
         });
         sl.addEventListener("input", () => {
           this._touchAux[k] = Date.now();
+          sl.style.setProperty("--p", sl.value + "%");
           this._hass.callService("light", "turn_on", {
             entity_id: a.light, brightness: Number(sl.value),
           });
@@ -303,7 +308,7 @@
         const sl = row.querySelector(".auxb");
         if (!this._touchAux || Date.now() - (this._touchAux[k] || 0) > 1500) {
           const b = s && s.attributes ? s.attributes.brightness : null;
-          if (b != null) sl.value = b;
+          if (b != null) { sl.value = b; sl.style.setProperty("--p", b + "%"); }
         }
         const fol = row.querySelector(".fol");
         const fs = this._st(a.follow);
