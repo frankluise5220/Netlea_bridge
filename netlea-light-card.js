@@ -108,6 +108,7 @@
     ".auxrow{display:flex;align-items:center;gap:6px;margin-top:6px}",
     ".ic{--mdc-icon-size:15px;color:var(--secondary-text-color);flex:0 0 auto}",
     ".vlb{font-size:11px;color:var(--secondary-text-color);flex:0 0 auto;margin-right:12px}",
+    ".rl{font-size:11px;color:var(--secondary-text-color);flex:0 0 auto;width:36px;text-align:right}",
     ".tg{position:relative;width:28px;height:15px;border-radius:8px;border:none;padding:0;flex:0 0 auto;",
     "background:var(--divider-color,rgba(0,0,0,.2));cursor:pointer;transition:background .15s}",
     ".tg i{position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;",
@@ -231,7 +232,7 @@
         const row = document.createElement("div");
         row.className = "auxrow";
         row.innerHTML =
-          '<ha-icon class="ic" icon="' + a.icon + '"></ha-icon>' +
+          '<span class="rl">' + a.label + '</span>' +
           '<button class="tg" title="' + a.label + '"><i></i></button>' +
           '<input type="range" min="1" max="100" step="1" value="50" class="auxb">' +
           '<button class="fol" title="跟随模式"></button>';
