@@ -97,8 +97,19 @@
     ".pchip:active{transform:scale(.97)}",
     ".pchip.on{background:var(--primary-color,#0aa);color:var(--text-primary-color,#fff);",
     "border-color:transparent;font-weight:600}",
-    ".ft{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}",
-    ".chip{flex:1 1 0;min-width:0;background:var(--secondary-background-color,rgba(0,0,0,.05));",
+    ".auxrow{display:flex;align-items:center;gap:6px;margin-top:5px}",
+    ".al{font-size:10px;color:var(--secondary-text-color);flex:0 0 auto;width:26px}",
+    ".tg{position:relative;width:28px;height:15px;border-radius:8px;border:none;padding:0;flex:0 0 auto;",
+    "background:var(--divider-color,rgba(0,0,0,.2));cursor:pointer;transition:background .15s}",
+    ".tg i{position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;",
+    "background:#fff;transition:left .15s;box-shadow:0 1px 1px rgba(0,0,0,.25)}",
+    ".tg.on{background:var(--primary-color,#0aa)}",
+    ".tg.on i{left:15px}",
+    ".fol{flex:0 0 auto;border:1px solid var(--divider-color,rgba(0,0,0,.15));background:transparent;",
+    "color:var(--secondary-text-color);font:inherit;font-size:10px;line-height:1.1;padding:2px 4px;",
+    "border-radius:6px;cursor:pointer;min-width:34px}",
+    ".fol.on{color:var(--primary-color,#0aa);border-color:var(--primary-color,#0aa)}",
+    ".ft{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}",    ".chip{flex:1 1 0;min-width:0;background:var(--secondary-background-color,rgba(0,0,0,.05));",
     "border-radius:8px;padding:4px 8px;display:flex;align-items:center;gap:4px}",
     ".chip ha-icon{--mdc-icon-size:15px;color:var(--secondary-text-color)}",
     ".chip .k{font-size:11px;color:var(--secondary-text-color);white-space:nowrap}",
@@ -114,6 +125,7 @@
       this._lastSend = 0;
       this._pending = null;
       this._dragging = false;
+      this._touchAux = {};
     }
 
     setConfig(config) {
@@ -123,6 +135,22 @@
       this._fanEntity = c.fan_entity || "sensor.ni_te_li_shui_zu_shi_guang_zhu_deng_feng_shan_dang_wei";
       this._presetEntity = c.preset_entity || "select.netlea_master_preset";
       this._name = c.name || "主灯";
+      this._auxCfg = {
+        spot: {
+          light: c.spot_entity || "light.netlea_tank_spot",
+          follow: c.spot_follow_entity || "select.netlea_tank_spot_follow",
+          label: "射灯",
+        },
+        atmo: {
+          light: c.atmo_entity || "light.netlea_tank_atmo",
+          follow: c.atmo_follow_entity || "select.netlea_tank_atmo_follow",
+          label: "氛围灯",
+        },
+      };
+      this._voxCfg = [
+        { id: c.voice_entity || "switch.ni_te_li_shui_zu_shi_guang_yu_yin_kai_guan", label: "语音" },
+        { id: c.power_play_entity || "switch.ni_te_li_shui_zu_shi_guang_kai_ji_bo_bao", label: "播报" },
+      ];
       if (this._built) this._paintAll();
     }
 
@@ -131,6 +159,7 @@
       if (!this._built) return;
       try {
         this._paintChips();
+        this._paintAux();
         if (!this._dragging && Date.now() - this._touchAt > 1500) this._syncFromState();
         else this._paintRing();
       } catch (err) {
@@ -161,6 +190,8 @@
         '<div class="row"><span class="lb">饱和</span><input id="sat" type="range" min="0" max="100" step="1" value="100"></div>' +
         '<div class="sec">预设光谱</div>' +
         '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
+        '<div class="sec">射灯 · 氛围灯</div><div id="aux"></div>' +
+        '<div class="sec">语音</div><div id="vox"></div>' +
         '<div class="ft">' +
         '<div class="chip"><ha-icon icon="mdi:flash"></ha-icon><span class="k">功率</span><span class="v" id="pw">-</span></div>' +
         '<div class="chip"><ha-icon icon="mdi:fan"></ha-icon><span class="k">风扇</span><span class="v" id="fan">-</span></div>' +
@@ -177,7 +208,106 @@
       this._$("sat").addEventListener("input", () => this._onStrip());
 
       this._built = true;
+      this._buildAux();
       try { this._paintAll(); } catch (err) { console.error("netlea-light-card:", err); }
+    }
+
+    _buildAux() {
+      const box = this._$("aux");
+      const vox = this._$("vox");
+      if (!box) return;
+      box.innerHTML = "";
+      const order = ["spot", "atmo"];
+      order.forEach((k) => {
+        const a = this._auxCfg[k];
+        if (!a) return;
+        const row = document.createElement("div");
+        row.className = "auxrow";
+        row.innerHTML =
+          '<button class="tg" title="开关"><i></i></button>' +
+          '<span class="al">' + a.label + '</span>' +
+          '<input type="range" min="1" max="100" step="1" value="50" class="auxb">' +
+          '<button class="fol" title="跟随模式"></button>';
+        const tg = row.querySelector(".tg");
+        const sl = row.querySelector(".auxb");
+        const fol = row.querySelector(".fol");
+        tg.addEventListener("click", () => {
+          const s = this._st(a.light);
+          const on = !!(s && s.state === "on");
+          this._hass.callService("light", on ? "turn_off" : "turn_on", { entity_id: a.light });
+        });
+        sl.addEventListener("input", () => {
+          this._touchAux[k] = Date.now();
+          this._hass.callService("light", "turn_on", {
+            entity_id: a.light, brightness: Number(sl.value),
+          });
+        });
+        sl.addEventListener("change", () => { this._touchAux[k] = Date.now(); });
+        fol.addEventListener("click", () => {
+          const st = this._st(a.follow);
+          const opts = (st && st.attributes && st.attributes.options) || ["手动", "随主灯亮", "主灯灭时亮"];
+          const i = Math.max(0, opts.indexOf(st ? st.state : ""));
+          const next = opts[(i + 1) % opts.length];
+          this._hass.callService("select", "select_option", { entity_id: a.follow, option: next });
+        });
+        box.appendChild(row);
+      });
+      // 语音 / 开机播报开关并排放一行
+      if (vox && this._voxCfg) {
+        vox.innerHTML = "";
+        const row = document.createElement("div");
+        row.className = "auxrow";
+        this._voxCfg.forEach((v) => {
+          const b = document.createElement("button");
+          b.className = "tg";
+          b.dataset.ent = v.id;
+          b.title = v.label;
+          b.innerHTML = "<i></i>";
+          b.addEventListener("click", () => {
+            const s = this._st(v.id);
+            const on = !!(s && s.state === "on");
+            this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: v.id });
+          });
+          const lab = document.createElement("span");
+          lab.className = "al";
+          lab.textContent = v.label;
+          row.appendChild(b);
+          row.appendChild(lab);
+        });
+        vox.appendChild(row);
+      }
+    }
+
+    _paintAux() {
+      const box = this._$("aux");
+      if (!box) return;
+      box.querySelectorAll(".auxrow").forEach((row, idx) => {
+        const k = ["spot", "atmo"][idx];
+        const a = this._auxCfg[k];
+        if (!a) return;
+        const s = this._st(a.light);
+        const on = !!(s && s.state === "on");
+        row.querySelector(".tg").classList.toggle("on", on);
+        const sl = row.querySelector(".auxb");
+        if (!this._touchAux || Date.now() - (this._touchAux[k] || 0) > 1500) {
+          const b = s && s.attributes ? s.attributes.brightness : null;
+          if (b != null) sl.value = b;
+        }
+        const fol = row.querySelector(".fol");
+        const fs = this._st(a.follow);
+        const state = fs ? fs.state : "手动";
+        fol.textContent = state.replace("主灯灭时亮", "逆主").replace("随主灯亮", "随主").replace("手动", "手动");
+        fol.classList.toggle("on", state && state !== "手动");
+      });
+      const vox = this._$("vox");
+      if (vox && this._voxCfg) {
+        vox.querySelectorAll(".tg").forEach((b, i) => {
+          const v = this._voxCfg[i];
+          if (!v) return;
+          const s = this._st(v.id);
+          b.classList.toggle("on", !!(s && s.state === "on"));
+        });
+      }
     }
 
     _$ (id) { return this._root.querySelector("#" + id); }
@@ -200,6 +330,7 @@
 
     _paintAll() {
       this._paintChips();
+      this._paintAux();
       this._syncFromState();
     }
 
