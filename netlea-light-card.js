@@ -208,8 +208,8 @@
         '<div class="mid"><div class="pct" id="pct">--</div>' +
         '<div class="onoff" id="onoff"></div></div>' +
         '</div></div>' +
-        '<div class="auxrow"><span class="rl">明度</span>' +
-        '<input id="brt" type="range" min="2" max="100" step="1" value="100"></div>' +
+        '<div class="auxrow"><span class="rl" id="btl" title="点一下开关灯">明度</span>' +
+        '<input id="brt" type="range" min="1" max="100" step="1" value="100"></div>' +
         '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
         '<div id="aux"></div>' +
         '<div id="vox"></div>' +
@@ -241,7 +241,18 @@
           brt.style.setProperty("--p", brt.value + "%");
           this._sendBright(Number(brt.value) / 100);
         });
-        brt.addEventListener("change", () => { this._touchAt = Date.now(); });
+        brt.addEventListener("change", () => {
+          this._touchAt = Date.now();
+          if (Number(brt.value) <= 2) this._hass.callService("light", "turn_off", { entity_id: this._entity });
+        });
+      }
+      const btl = this._$("btl");
+      if (btl) {
+        btl.addEventListener("click", () => {
+          this._touchAt = Date.now();
+          const on = this._on;
+          this._hass.callService("light", on ? "turn_off" : "turn_on", { entity_id: this._entity });
+        });
       }
 
       this._built = true;
@@ -520,6 +531,8 @@
       if (pct) pct.textContent = on ? Math.round(v * 100) + "%" : "关";
       const oo = this._$("onoff");
       if (oo) oo.textContent = on ? "已开" : "已关";
+      const btl = this._$("btl");
+      if (btl) btl.textContent = on ? "明度" : "已关";
       const hs = this._hs;
       if (!this._dragging) this._paintDot(hs[0], hs[1]);
     }
