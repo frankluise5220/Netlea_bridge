@@ -6,8 +6,7 @@
  *   fan_entity: sensor.ni_te_li_shui_zu_shi_guang_zhu_deng_feng_shan_dang_wei  # 只读，风扇跟随功率
  *   preset_entity: select.netlea_master_preset
  *
- * 圆环：点圆心 = 开关；沿圆环拖动 = 选色相（环本身是彩虹色轮）；弧长 = 当前明度
- * 竖条：饱和；明度（0-100%）
+ * 圆环：点圆心 = 开关；沿圆环拖动 = 明度（0-100%）；弧线颜色 = 当前灯光色
  * 底部：实时功率 / 风扇档位
  */
 (function () {
@@ -193,17 +192,11 @@
         '<div class="hd"><span class="t"></span><span class="p" id="sub"></span></div>' +
         '<div class="ringbar">' +
         '<div class="ring"><svg viewBox="0 0 120 120" id="svg">' +
-        '<g id="hueg"></g>' +
+        '<circle id="track" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9"/>' +
         '<circle id="arc" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9" ' +
         'stroke-linecap="round"/></svg>' +
         '<div class="mid"><div class="pct" id="pct">--</div>' +
         '<div class="watt" id="watt"></div><div class="onoff" id="onoff"></div></div></div>' +
-        '<div class="vcol">' +
-        '<div class="vbox"><div class="vbar" id="satbar"><div class="kn" id="satkn"></div></div>' +
-        '<div class="vlbl">饱和</div></div>' +
-        '<div class="vbox"><div class="vbar" id="bribar"><div class="kn" id="brikn"></div></div>' +
-        '<div class="vlbl">明度</div></div>' +
-        '</div></div>' +
         '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
         '<div id="aux"></div>' +
         '<div id="vox"></div>' +
@@ -219,39 +212,6 @@
       svg.addEventListener("pointermove", (e) => this._onMove(e));
       svg.addEventListener("pointerup", (e) => this._onUp(e));
       svg.addEventListener("pointercancel", () => this._onUp(null));
-      // 圆环 = 彩虹色轮（36 段），内圈留白
-      const hueg = this._$("hueg");
-      if (hueg) {
-        const NS = "http://www.w3.org/2000/svg";
-        for (let i = 0; i < 36; i++) {
-          const a0 = (i * 10) * Math.PI / 180, a1 = ((i + 1) * 10) * Math.PI / 180;
-          const x0 = 60 + R * Math.sin(a0), y0 = 60 - R * Math.cos(a0);
-          const x1 = 60 + R * Math.sin(a1), y1 = 60 - R * Math.cos(a1);
-          const p = document.createElementNS(NS, "path");
-          p.setAttribute("d", "M" + x0.toFixed(2) + " " + y0.toFixed(2) + "A" + R + " " + R +
-            " 0 0 1 " + x1.toFixed(2) + " " + y1.toFixed(2));
-          p.setAttribute("fill", "none");
-          p.setAttribute("stroke-width", "9");
-          p.setAttribute("stroke", "hsl(" + (i * 10) + ",90%,55%)");
-          hueg.appendChild(p);
-        }
-      }
-      const satBar = this._$("satbar"), briBar = this._$("bribar");
-      const bindBar = (bar, which) => {
-        const move = (ev) => {
-          ev.preventDefault();
-          this._touchAt = Date.now();
-          this._setBar(which, ev);
-        };
-        bar.addEventListener("pointerdown", (ev) => {
-          try { bar.setPointerCapture(ev.pointerId); } catch (_) { }
-          move(ev);
-        });
-        bar.addEventListener("pointermove", (ev) => { if (ev.buttons || ev.pressure) move(ev); });
-        bar.addEventListener("pointerup", () => { this._touchAt = Date.now(); });
-      };
-      if (satBar) bindBar(satBar, "sat");
-      if (briBar) bindBar(briBar, "bri");
 
       this._built = true;
       this._buildAux();
@@ -471,45 +431,14 @@
     }
 
     _syncFromState() {
-      const hsv = this._hsv;
-      const s = this._st(this._entity);
-      this._hg = hsv[0];
-      this._sg = hsv[1];
-      const b = s && s.attributes ? s.attributes.brightness : null;
-      this._bg = b != null ? Math.max(0.02, b / 255) : Math.max(0.02, hsv[2]);
-      this._paintBars();
       this._paintRing();
-    }
-
-    _paintBars() {
-      const sb = this._$("satbar"), bb = this._$("bribar");
-      if (!sb || !bb) return;
-      const H = Math.round(this._hg || 0);
-      sb.style.background = "linear-gradient(to top,hsl(" + H + ",0%,64%),hsl(" + H + ",100%,52%))";
-      bb.style.background = "linear-gradient(to top,#1b1b1b,#6d6d6d,hsl(" + H +
-        "," + Math.round((this._sg == null ? 1 : this._sg) * 100) + "%,62%))";
-      this._$("satkn").style.top = ((1 - (this._sg == null ? 1 : this._sg)) * 100).toFixed(1) + "%";
-      this._$("brikn").style.top = ((1 - (this._bg == null ? 1 : this._bg)) * 100).toFixed(1) + "%";
-    }
-
-    _setBar(which, ev) {
-      const bar = this._$(which === "sat" ? "satbar" : "bribar");
-      if (!bar) return;
-      const rect = bar.getBoundingClientRect();
-      let f = (rect.bottom - ev.clientY) / rect.height;
-      f = Math.max(0, Math.min(1, f));
-      if (which === "sat") this._sg = f;
-      else this._bg = 0.02 + f * 0.98;
-      this._paintBars();
-      this._paintRing();
-      this._send(hsv2rgb(this._hg || 0, which === "sat" ? this._sg : this._sg, this._bg));
     }
 
     _paintRing() {
+      const hsv = this._hsv;
       const on = this._on;
-      const v = this._bg == null ? this._hsv[2] : this._bg;
-      const hue = this._hg == null ? this._hsv[0] : this._hg;
-      const s = this._sg == null ? this._hsv[1] : this._sg;
+      const v = hsv[2];
+      const hue = hsv[0], s = hsv[1];
       const base = "hsl(" + Math.round(hue) + "," + Math.round(s * 100) + "%,52%)";
       const arc = this._$("arc");
       const len = Math.max(0.06, on ? v : 0) * C;
@@ -518,6 +447,8 @@
       arc.setAttribute("stroke", on ? base : "var(--secondary-text-color)");
       arc.style.transform = "rotate(-90deg)";
       arc.style.transformOrigin = "60px 60px";
+      const track = this._$("track");
+      if (track) track.setAttribute("stroke", "var(--divider-color, rgba(0,0,0,.12))");
       this._$("pct").textContent = on ? Math.round(v * 100) + "%" : "关";
       const pw = this._$("pw").textContent;
       this._$("watt").textContent = on ? pw : "";
@@ -549,13 +480,13 @@
       this._dragging = true;
       this._touchAt = Date.now();
       this._$("svg").setPointerCapture(e.pointerId);
-      this._setHue(e);
+      this._setBright(e);
     }
 
     _onMove(e) {
       if (!this._dragging) return;
       this._touchAt = Date.now();
-      this._setHue(e);
+      this._setBright(e);
     }
 
     _onUp(e) {
@@ -565,19 +496,25 @@
       this._commit();
     }
 
-    _setHue(e) {
+    _setBright(e) {
       const { frac } = this._angleFrac(e);
-      this._hg = Math.round(Math.max(0, Math.min(1, frac)) * 360) % 360;
-      this._paintBars();
-      this._paintRing();
-      this._send(hsv2rgb(this._hg, this._sg == null ? 1 : this._sg, this._bg == null ? 1 : this._bg));
+      const v = 0.02 + Math.max(0, Math.min(1, frac)) * 0.98;
+      const hsv = this._hsv;
+      const rgb = hsv2rgb(hsv[0], hsv[1], v);
+      const arc = this._$("arc");
+      arc.setAttribute("stroke-dasharray", (v * C).toFixed(1) + " " + C.toFixed(1));
+      this._$("pct").textContent = Math.round(v * 100) + "%";
+      this._send(rgb);
     }
 
     _commit() { this._touchAt = Date.now(); this._send(this._lastRgb); }
 
     _send(rgb) {
       if (!this._hass) return;
-      if (!rgb) rgb = hsv2rgb(this._hg || 0, this._sg == null ? 1 : this._sg, this._bg == null ? 1 : this._bg);
+      if (!rgb) {
+        const hsv = this._hsv;
+        rgb = hsv2rgb(hsv[0], hsv[1], Math.max(0.02, hsv[2]));
+      }
       this._lastRgb = rgb;
       const now = Date.now();
       const gap = 110;
