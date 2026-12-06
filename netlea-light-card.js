@@ -54,7 +54,8 @@
     ".hd .p{margin-left:auto;font-size:11px;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--secondary-text-color)}",
     ".ringbar{display:flex;align-items:center;gap:6px;margin:2px 0 0}",
     ".ring{position:relative;flex:1 1 auto;display:flex;justify-content:center}",
-    ".ring svg{width:100%;max-width:134px;aspect-ratio:1/1;height:auto;touch-action:none;cursor:pointer}",
+    ".ring canvas{width:100%;max-width:132px;aspect-ratio:1/1;height:auto;border-radius:50%;",
+    "touch-action:none;cursor:crosshair;box-shadow:0 0 0 1px rgba(0,0,0,.12)}",
     ".vcol{display:flex;gap:12px;align-items:flex-end;flex:0 0 auto;padding-bottom:15px}",
     ".vbox{display:flex;flex-direction:column;align-items:center;gap:3px}",
     ".vbar{position:relative;width:13px;height:104px;border-radius:7px;cursor:pointer;touch-action:none;",
@@ -65,9 +66,9 @@
     ".vlbl{font-size:9px;line-height:1.1;color:var(--secondary-text-color)}",
     ".mid{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;",
     "align-items:center;justify-content:center;pointer-events:none;gap:0}",
-    ".pct{font-size:24px;font-weight:700;color:var(--primary-text-color);line-height:1.1}",
+    ".pct{font-size:24px;font-weight:700;color:#fff;line-height:1.1;text-shadow:0 1px 4px rgba(0,0,0,.65)}",
     ".watt{font-size:11px;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}",
-    ".onoff{font-size:10px;letter-spacing:.06em;color:var(--secondary-text-color);margin-top:1px}",
+    ".onoff{font-size:10px;letter-spacing:.06em;color:#fff;margin-top:1px;text-shadow:0 1px 4px rgba(0,0,0,.65)}",
     ".row{display:flex;align-items:center;gap:6px;margin-top:7px}",
     ".lb{width:22px;font-size:10px;color:var(--secondary-text-color);text-align:right;flex:0 0 auto}",
     "input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 auto;min-width:0;height:14px;",
@@ -196,13 +197,13 @@
       wrap.className = "card";
       wrap.innerHTML =
         '<div class="hd"><span class="t"></span><span class="p" id="sub"></span></div>' +
-        '<div class="ringbar">' +
-        '<div class="ring"><svg viewBox="0 0 120 120" id="svg">' +
-        '<circle id="track" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9"/>' +
-        '<circle id="arc" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9" ' +
-        'stroke-linecap="round"/></svg>' +
+        '<div class="ringbar"><div class="ring">' +
+        '<canvas id="wheel"></canvas>' +
         '<div class="mid"><div class="pct" id="pct">--</div>' +
-        '<div class="watt" id="watt"></div><div class="onoff" id="onoff"></div></div></div></div>' +
+        '<div class="onoff" id="onoff"></div></div>' +
+        '</div></div>' +
+        '<div class="auxrow"><span class="rl">明度</span>' +
+        '<input id="brt" type="range" min="2" max="100" step="1" value="100"></div>' +
         '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
         '<div id="aux"></div>' +
         '<div id="vox"></div>' +
@@ -213,11 +214,23 @@
       root.appendChild(wrap);
       this._root = root;
 
-      const svg = this._$("svg");
-      svg.addEventListener("pointerdown", (e) => this._onDown(e));
-      svg.addEventListener("pointermove", (e) => this._onMove(e));
-      svg.addEventListener("pointerup", (e) => this._onUp(e));
-      svg.addEventListener("pointercancel", () => this._onUp(null));
+      const wheel = this._$("wheel");
+      if (wheel) {
+        wheel.addEventListener("pointerdown", (e) => this._onDown(e));
+        wheel.addEventListener("pointermove", (e) => this._onMove(e));
+        wheel.addEventListener("pointerup", (e) => this._onUp(e));
+        wheel.addEventListener("pointercancel", () => this._onUp(null));
+      }
+      this._drawWheel();
+      const brt = this._$("brt");
+      if (brt) {
+        brt.addEventListener("input", () => {
+          this._touchAt = Date.now();
+          brt.style.setProperty("--p", brt.value + "%");
+          this._sendBright(Number(brt.value) / 100);
+        });
+        brt.addEventListener("change", () => { this._touchAt = Date.now(); });
+      }
 
       this._built = true;
       this._buildAux();
@@ -443,79 +456,97 @@
 
     _syncFromState() {
       this._paintRing();
+      const brt = this._$("brt");
+      const s = this._st(this._entity);
+      if (brt && !this._dragging && Date.now() - this._touchAt > 1500) {
+        const b = s && s.attributes ? s.attributes.brightness : null;
+        const v = b != null ? b / 255 : this._hsv[2];
+        const pct = Math.max(2, Math.round(v * 100));
+        brt.value = pct;
+        brt.style.setProperty("--p", pct + "%");
+      }
+    }
+
+    _drawWheel() {
+      const cv = this._$("wheel");
+      if (!cv || !cv.getContext) return;
+      const N = 160;
+      cv.width = N; cv.height = N;
+      const ctx = cv.getContext("2d");
+      const img = ctx.createImageData(N, N);
+      const c = N / 2;
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const dx = (x + 0.5 - c) / c, dy = (y + 0.5 - c) / c;
+          const r = Math.sqrt(dx * dx + dy * dy);
+          const i = (y * N + x) * 4;
+          if (r > 1) { img.data[i + 3] = 0; continue; }
+          const h = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+          const s = Math.min(1, r);
+          const rgb = hsv2rgb(h, s, 1);
+          img.data[i] = rgb[0]; img.data[i + 1] = rgb[1]; img.data[i + 2] = rgb[2];
+          img.data[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
     }
 
     _paintRing() {
-      const hsv = this._hsv;
       const on = this._on;
-      const v = hsv[2];
-      const hue = hsv[0], s = hsv[1];
-      const base = "hsl(" + Math.round(hue) + "," + Math.round(s * 100) + "%,52%)";
-      const arc = this._$("arc");
-      const len = Math.max(0.06, on ? v : 0) * C;
-      arc.setAttribute("stroke-dasharray", len.toFixed(1) + " " + C.toFixed(1));
-      arc.setAttribute("stroke-dashoffset", "0");
-      arc.setAttribute("stroke", on ? base : "var(--secondary-text-color)");
-      arc.style.transform = "rotate(-90deg)";
-      arc.style.transformOrigin = "60px 60px";
-      const track = this._$("track");
-      if (track) track.setAttribute("stroke", "var(--divider-color, rgba(0,0,0,.12))");
-      this._$("pct").textContent = on ? Math.round(v * 100) + "%" : "关";
-      const pw = this._$("pw").textContent;
-      this._$("watt").textContent = on ? pw : "";
-      this._$("onoff").textContent = on ? "已开" : "已关";
+      const v = Math.max(0.02, this._hsv[2]);
+      const pct = this._$("pct");
+      if (pct) pct.textContent = on ? Math.round(v * 100) + "%" : "关";
+      const oo = this._$("onoff");
+      if (oo) oo.textContent = on ? "已开" : "已关";
     }
 
-    _angleFrac(ev) {
-      const svg = this._$("svg");
-      const box = svg.getBoundingClientRect();
-      const cx = box.left + box.width / 2;
-      const cy = box.top + box.height / 2;
-      const dx = ev.clientX - cx;
-      const dy = ev.clientY - cy;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const norm = dist / (box.width / 2);         // 0 = 中心, 1 = 外沿
-      let deg = (Math.atan2(dy, dx) * 180) / Math.PI;  // 0 = 右侧，顺时针增大
-      deg = (deg + 90 + 360) % 360;                // 归零到正上方
-      return { frac: deg / 360, norm: norm };
+    _wheelPick(ev) {
+      const cv = this._$("wheel");
+      const rect = cv.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+      const dx = ev.clientX - cx, dy = ev.clientY - cy;
+      const r = Math.sqrt(dx * dx + dy * dy) / (rect.width / 2);
+      const hue = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+      return { hue: hue, sat: Math.max(0, Math.min(1, r)), r: r };
     }
 
     _onDown(e) {
-      const { norm } = this._angleFrac(e);
-      if (norm < 0.42) {                            // 圆心区域 → 开关
-        this._touchAt = Date.now();
+      const p = this._wheelPick(e);
+      this._touchAt = Date.now();
+      if (p.r < 0.16) {                            // 圆心 → 开关
         const on = this._on;
         this._hass.callService("light", on ? "turn_off" : "turn_on", { entity_id: this._entity });
         return;
       }
       this._dragging = true;
-      this._touchAt = Date.now();
-      this._$("svg").setPointerCapture(e.pointerId);
-      this._setBright(e);
+      try { this._$("wheel").setPointerCapture(e.pointerId); } catch (_) { }
+      this._setColor(p.hue, p.sat);
+      e.preventDefault();
     }
 
     _onMove(e) {
       if (!this._dragging) return;
       this._touchAt = Date.now();
-      this._setBright(e);
+      const p = this._wheelPick(e);
+      this._setColor(p.hue, p.sat);
+      e.preventDefault();
     }
 
     _onUp(e) {
       if (!this._dragging) return;
       this._dragging = false;
-      try { this._$("svg").releasePointerCapture(e ? e.pointerId : 0); } catch (_) { }
+      try { this._$("wheel").releasePointerCapture(e ? e.pointerId : 0); } catch (_) { }
       this._commit();
     }
 
-    _setBright(e) {
-      const { frac } = this._angleFrac(e);
-      const v = 0.02 + Math.max(0, Math.min(1, frac)) * 0.98;
+    _setColor(hue, sat) {
+      const v = Math.max(0.02, this._hsv[2], this._on ? this._hsv[2] : 0.8);
+      this._send(hsv2rgb(hue, sat, v));
+    }
+
+    _sendBright(v) {
       const hsv = this._hsv;
-      const rgb = hsv2rgb(hsv[0], hsv[1], v);
-      const arc = this._$("arc");
-      arc.setAttribute("stroke-dasharray", (v * C).toFixed(1) + " " + C.toFixed(1));
-      this._$("pct").textContent = Math.round(v * 100) + "%";
-      this._send(rgb);
+      this._send(hsv2rgb(hsv[0], hsv[1], Math.max(0.02, v)));
     }
 
     _commit() { this._touchAt = Date.now(); this._send(this._lastRgb); }
