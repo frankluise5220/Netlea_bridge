@@ -53,8 +53,17 @@
     ".hd{display:flex;align-items:baseline;gap:8px}",
     ".hd .t{font-size:14px;font-weight:600;color:var(--primary-text-color)}",
     ".hd .p{margin-left:auto;font-size:11px;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--secondary-text-color)}",
-    ".ring{position:relative;width:100%;display:flex;justify-content:center;margin:2px 0 0}",
-    ".ring svg{width:100%;max-width:152px;aspect-ratio:1/1;height:auto;touch-action:none;cursor:pointer}",
+    ".ringbar{display:flex;align-items:center;gap:6px;margin:2px 0 0}",
+    ".ring{position:relative;flex:1 1 auto;display:flex;justify-content:center}",
+    ".ring svg{width:100%;max-width:134px;aspect-ratio:1/1;height:auto;touch-action:none;cursor:pointer}",
+    ".vcol{display:flex;gap:12px;align-items:flex-end;flex:0 0 auto;padding-bottom:15px}",
+    ".vbox{display:flex;flex-direction:column;align-items:center;gap:3px}",
+    ".vbar{position:relative;width:13px;height:104px;border-radius:7px;cursor:pointer;touch-action:none;",
+    "box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}",
+    ".vbar .kn{position:absolute;left:-4px;width:21px;height:9px;border-radius:5px;background:#fff;",
+    "border:2px solid rgba(0,0,0,.35);box-sizing:border-box;transform:translateY(-50%);",
+    "pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.25)}",
+    ".vlbl{font-size:9px;line-height:1.1;color:var(--secondary-text-color)}",
     ".mid{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;",
     "align-items:center;justify-content:center;pointer-events:none;gap:0}",
     ".pct{font-size:24px;font-weight:700;color:var(--primary-text-color);line-height:1.1}",
@@ -79,7 +88,7 @@
     "hsl(0,100%,50%),hsl(30,100%,50%),hsl(60,100%,50%),hsl(90,100%,50%),",
     "hsl(120,100%,50%),hsl(150,100%,50%),hsl(180,100%,50%),hsl(210,100%,50%),",
     "hsl(240,100%,50%),hsl(270,100%,50%),hsl(300,100%,50%),hsl(330,100%,50%),hsl(360,100%,50%))}",
-    ".sec{display:flex;align-items:center;gap:6px;margin:9px 0 4px;font-size:10px;white-space:nowrap;",
+    ".sec{display:flex;align-items:center;gap:6px;margin:7px 0 3px;font-size:10px;white-space:nowrap;",
     "color:var(--secondary-text-color);letter-spacing:.04em}",
     ".psw{display:flex;flex-wrap:wrap;gap:5px;align-items:center}\n    #grp{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}\n    #grp::-webkit-scrollbar{display:none}",
     ".psw+.psw{margin-top:5px}",
@@ -180,14 +189,19 @@
       wrap.className = "card";
       wrap.innerHTML =
         '<div class="hd"><span class="t"></span><span class="p" id="sub"></span></div>' +
+        '<div class="ringbar">' +
         '<div class="ring"><svg viewBox="0 0 120 120" id="svg">' +
         '<circle id="track" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9"/>' +
         '<circle id="arc" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9" ' +
         'stroke-linecap="round"/></svg>' +
         '<div class="mid"><div class="pct" id="pct">--</div>' +
         '<div class="watt" id="watt"></div><div class="onoff" id="onoff"></div></div></div>' +
-        '<div class="row"><span class="lb">色相</span><input id="hue" type="range" min="0" max="360" step="1" value="0"></div>' +
-        '<div class="row"><span class="lb">饱和</span><input id="sat" type="range" min="0" max="100" step="1" value="100"></div>' +
+        '<div class="vcol">' +
+        '<div class="vbox"><div class="vbar" id="huebar"><div class="kn" id="huekn"></div></div>' +
+        '<div class="vlbl">色相</div></div>' +
+        '<div class="vbox"><div class="vbar" id="satbar"><div class="kn" id="satkn"></div></div>' +
+        '<div class="vlbl">饱和</div></div>' +
+        '</div></div>' +
         '<div class="sec">预设光谱</div>' +
         '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
         '<div class="sec">射灯 · 氛围灯</div><div id="aux"></div>' +
@@ -204,8 +218,22 @@
       svg.addEventListener("pointermove", (e) => this._onMove(e));
       svg.addEventListener("pointerup", (e) => this._onUp(e));
       svg.addEventListener("pointercancel", () => this._onUp(null));
-      this._$("hue").addEventListener("input", () => this._onStrip());
-      this._$("sat").addEventListener("input", () => this._onStrip());
+      const hueBar = this._$("huebar"), satBar = this._$("satbar");
+      const bindBar = (bar, which) => {
+        const move = (ev) => {
+          ev.preventDefault();
+          this._touchAt = Date.now();
+          this._setBar(which, ev);
+        };
+        bar.addEventListener("pointerdown", (ev) => {
+          try { bar.setPointerCapture(ev.pointerId); } catch (_) { }
+          move(ev);
+        });
+        bar.addEventListener("pointermove", (ev) => { if (ev.buttons || ev.pressure) move(ev); });
+        bar.addEventListener("pointerup", () => { this._touchAt = Date.now(); });
+      };
+      if (hueBar) bindBar(hueBar, "hue");
+      if (satBar) bindBar(satBar, "sat");
 
       this._built = true;
       this._buildAux();
@@ -426,9 +454,36 @@
 
     _syncFromState() {
       const hsv = this._hsv;
-      this._$("hue").value = Math.round(hsv[0]);
-      this._$("sat").value = Math.round(hsv[1] * 100);
+      this._hg = hsv[0];
+      this._sg = hsv[1];
+      this._paintBars();
       this._paintRing();
+    }
+
+    _paintBars() {
+      const hb = this._$("huebar"), sb = this._$("satbar");
+      if (!hb || !sb) return;
+      const stops = [];
+      for (let i = 0; i <= 12; i++) stops.push("hsl(" + (i * 30) + ",100%,50%)");
+      hb.style.background = "linear-gradient(to top," + stops.join(",") + ")";
+      const hk = this._$("huekn"), sk = this._$("satkn");
+      hk.style.top = ((1 - (this._hg || 0) / 360) * 100).toFixed(1) + "%";
+      const H = Math.round(this._hg || 0);
+      sb.style.background = "linear-gradient(to top,hsl(" + H + ",0%,62%),hsl(" + H + ",100%,52%))";
+      sk.style.top = ((1 - (this._sg == null ? 1 : this._sg)) * 100).toFixed(1) + "%";
+    }
+
+    _setBar(which, ev) {
+      const bar = this._$(which === "hue" ? "huebar" : "satbar");
+      if (!bar) return;
+      const rect = bar.getBoundingClientRect();
+      let f = (rect.bottom - ev.clientY) / rect.height;
+      f = Math.max(0, Math.min(1, f));
+      if (which === "hue") this._hg = Math.round(f * 360);
+      else this._sg = f;
+      this._paintBars();
+      const v = Math.max(0.02, this._hsv[2], this._on ? this._hsv[2] : 0.9);
+      this._send(hsv2rgb(this._hg, this._sg, v));
     }
 
     _paintRing() {
@@ -450,8 +505,6 @@
       const pw = this._$("pw").textContent;
       this._$("watt").textContent = on ? pw : "";
       this._$("onoff").textContent = on ? "已开" : "已关";
-      this._$("sat").style.background =
-        "linear-gradient(to right, hsl(" + hue + ",0%,62%), " + base + ")";
     }
 
     _angleFrac(ev) {
@@ -498,8 +551,8 @@
     _setBright(e) {
       const { frac } = this._angleFrac(e);
       const v = 0.02 + Math.max(0, Math.min(1, frac)) * 0.98;
-      const hue = Number(this._$("hue").value);
-      const sat = Number(this._$("sat").value) / 100;
+      const hue = this._hg || 0;
+      const sat = this._sg == null ? 1 : this._sg;
       const rgb = hsv2rgb(hue, sat, v);
       // 环上的圆弧跟着手指走
       const arc = this._$("arc");
@@ -510,20 +563,11 @@
       this._send(rgb);
     }
 
-    _onStrip() {
-      this._touchAt = Date.now();
-      this._paintRing();
-      const hue = Number(this._$("hue").value);
-      const sat = Number(this._$("sat").value) / 100;
-      const v = Math.max(0.02, this._hsv[2]);
-      this._send(hsv2rgb(hue, sat, v));
-    }
-
     _commit() { this._touchAt = Date.now(); this._send(this._lastRgb); }
 
     _send(rgb) {
       if (!this._hass) return;
-      if (!rgb) rgb = hsv2rgb(Number(this._$("hue").value), Number(this._$("sat").value) / 100, Math.max(0.02, this._hsv[2]));
+      if (!rgb) rgb = hsv2rgb(this._hg || 0, this._sg == null ? 1 : this._sg, Math.max(0.02, this._hsv[2]));
       this._lastRgb = rgb;
       const now = Date.now();
       const gap = 110;
