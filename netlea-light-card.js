@@ -106,8 +106,8 @@
     ".pchip:active{transform:scale(.97)}",
     ".pchip.on{background:var(--primary-color,#0aa);color:var(--text-primary-color,#fff);",
     "border-color:transparent;font-weight:600}",
-    ".auxrow{display:flex;align-items:center;gap:6px;margin-top:5px}",
-    ".al{font-size:10px;color:var(--secondary-text-color);flex:0 0 auto;width:26px}",
+    ".auxrow{display:flex;align-items:center;gap:6px;margin-top:6px}",
+    ".ic{--mdc-icon-size:15px;color:var(--secondary-text-color);flex:0 0 auto}",
     ".tg{position:relative;width:28px;height:15px;border-radius:8px;border:none;padding:0;flex:0 0 auto;",
     "background:var(--divider-color,rgba(0,0,0,.2));cursor:pointer;transition:background .15s}",
     ".tg i{position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;",
@@ -148,17 +148,19 @@
         spot: {
           light: c.spot_entity || "light.netlea_tank_spot",
           follow: c.spot_follow_entity || "select.netlea_tank_spot_follow",
-          label: "射灯",
+          label: "射灯", icon: "mdi:spotlight",
         },
         atmo: {
           light: c.atmo_entity || "light.netlea_tank_atmo",
           follow: c.atmo_follow_entity || "select.netlea_tank_atmo_follow",
-          label: "氛围灯",
+          label: "氛围灯", icon: "mdi:lightbulb-outline",
         },
       };
       this._voxCfg = [
-        { id: c.voice_entity || "switch.ni_te_li_shui_zu_shi_guang_yu_yin_kai_guan", label: "语音" },
-        { id: c.power_play_entity || "switch.ni_te_li_shui_zu_shi_guang_kai_ji_bo_bao", label: "播报" },
+        { id: c.voice_entity || "switch.ni_te_li_shui_zu_shi_guang_yu_yin_kai_guan",
+          label: "语音", icon: "mdi:microphone" },
+        { id: c.power_play_entity || "switch.ni_te_li_shui_zu_shi_guang_kai_ji_bo_bao",
+          label: "播报", icon: "mdi:bullhorn" },
       ];
       if (this._built) this._paintAll();
     }
@@ -202,10 +204,9 @@
         '<div class="vbox"><div class="vbar" id="satbar"><div class="kn" id="satkn"></div></div>' +
         '<div class="vlbl">饱和</div></div>' +
         '</div></div>' +
-        '<div class="sec">预设光谱</div>' +
         '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
-        '<div class="sec">射灯 · 氛围灯</div><div id="aux"></div>' +
-        '<div class="sec">语音</div><div id="vox"></div>' +
+        '<div id="aux"></div>' +
+        '<div id="vox"></div>' +
         '<div class="ft">' +
         '<div class="chip"><ha-icon icon="mdi:flash"></ha-icon><span class="k">功率</span><span class="v" id="pw">-</span></div>' +
         '<div class="chip"><ha-icon icon="mdi:fan"></ha-icon><span class="k">风扇</span><span class="v" id="fan">-</span></div>' +
@@ -252,8 +253,8 @@
         const row = document.createElement("div");
         row.className = "auxrow";
         row.innerHTML =
-          '<button class="tg" title="开关"><i></i></button>' +
-          '<span class="al">' + a.label + '</span>' +
+          '<ha-icon class="ic" icon="' + a.icon + '"></ha-icon>' +
+          '<button class="tg" title="' + a.label + '"><i></i></button>' +
           '<input type="range" min="1" max="100" step="1" value="50" class="auxb">' +
           '<button class="fol" title="跟随模式"></button>';
         const tg = row.querySelector(".tg");
@@ -296,11 +297,11 @@
             const on = !!(s && s.state === "on");
             this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: v.id });
           });
-          const lab = document.createElement("span");
-          lab.className = "al";
-          lab.textContent = v.label;
+          const ic = document.createElement("ha-icon");
+          ic.className = "ic";
+          ic.setAttribute("icon", v.icon || "mdi:toggle-switch");
           row.appendChild(b);
-          row.appendChild(lab);
+          row.appendChild(ic);
         });
         vox.appendChild(row);
       }
