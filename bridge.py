@@ -52,6 +52,11 @@ T_ASTATE, T_ACMD = ATMO + "/state", ATMO + "/set"
 T_FSTATE, T_FCMD = ATMO + "/follow/state", ATMO + "/follow/set"
 T_SFSTATE, T_SFCMD = SPOT + "/follow/state", SPOT + "/follow/set"
 
+# 语音设置（实测通道）：读 0x18 探针 -> 设备回 0x19；写 0x17，载荷 11B：
+#   [语音开关, 开机播报, 唤醒词1..9 一热编码]
+T_VSET, T_VST = B + "/voice/set", B + "/voice/state"
+T_PPSET, T_PPST = B + "/power_play/set", B + "/power_play/state"
+
 # 开灯/关灯渐变时长（分钟，1-300）
 FADE = {}
 FADE_SET = {}
@@ -269,6 +274,9 @@ class Bridge:
                    "sunmoon": {"disable": 0, "sun": 20, "moon": 20},
                    "preset": None,
                    "mode_id": 0,
+                   "voice": 1,
+                   "power_play": 1,
+                   "wakes": [0] * 9,
                    "raw18": None}
         self.mq = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, "netlea-bridge")
         self.mq.username_pw_set(MQ["username"], MQ["password"])
@@ -284,7 +292,7 @@ class Bridge:
         subs = ([T_MCMD, T_SCMD, T_ACMD, T_FCMD, T_SFCMD, T_DBG_SEND, T_PSET]
                 + list(T_CHCMD.values()) + list(T_GRADE_SET.values())
                 + list(T_TRIP_SET.values()) + list(FADE_SET.values())
-                + [T_SUNMD_SET, T_SUN_SET, T_MOON_SET])
+                + [T_SUNMD_SET, T_SUN_SET, T_MOON_SET, T_VSET, T_PPSET])
         for t in subs:
             c.subscribe(t)
         self.publish_discovery()
@@ -327,6 +335,15 @@ class Bridge:
         pub("switch", "netlea_master_sunmoon", {
             "name": "主灯日出日落渐变", "command_topic": T_SUNMD_SET, "state_topic": T_SUNMD_ST,
             "payload_on": "ON", "payload_off": "OFF", "icon": "mdi:weather-sunset-up"})
+        # 语音开关 / 开机播报：设备设置项（cmd 0x17 写、0x18 读、0x19 回）
+        pub("switch", "netlea_voice", {
+            "name": "语音开关", "command_topic": T_VSET, "state_topic": T_VST,
+            "payload_on": "ON", "payload_off": "OFF", "icon": "mdi:microphone",
+            "entity_category": "config"})
+        pub("switch", "netlea_power_play", {
+            "name": "开机播报", "command_topic": T_PPSET, "state_topic": T_PPST,
+            "payload_on": "ON", "payload_off": "OFF", "icon": "mdi:bullhorn",
+            "entity_category": "config"})
         pub("number", "netlea_master_sunrise_fade", {
             "name": "主灯日出渐变时长", "min": 0, "max": 300, "step": 1,
             "unit_of_measurement": "min", "mode": "box",
@@ -405,6 +422,8 @@ class Bridge:
         self.mq.publish(T_SUNMD_ST, "ON" if sm["disable"] else "OFF", retain=True)
         self.mq.publish(T_SUN_ST, str(sm["sun"]), retain=True)
         self.mq.publish(T_MOON_ST, str(sm["moon"]), retain=True)
+        self.mq.publish(T_VST, "ON" if s.get("voice", 1) else "OFF", retain=True)
+        self.mq.publish(T_PPST, "ON" if s.get("power_play", 1) else "OFF", retain=True)
 
     # ---------- WS ----------
     def connect_ws(self):
@@ -425,6 +444,7 @@ class Bridge:
         self.send(build(29, [0]), "读射灯配置")
         self.send(build(33, [0]), "读氛围灯配置")
         self.send(build(37, [7]), "读三类行程 (bit0/1/2)")
+        self.send(build(0x18, []), "读语音设置")
 
     def handle(self, raw):
         try:
@@ -469,6 +489,13 @@ class Bridge:
                 self.st["mood"]["atmo"] = a["moodLamp"]
             self.mq.publish(T_DBG_STATE, json.dumps(
                 {"master": m, "spot": s, "atmosphere": a}, ensure_ascii=False), retain=True)
+        elif cmd == 25:
+            # 语音设置回包：voice, powerPlay, 唤醒词 1..9（一热）
+            self.st["voice"] = p[0]
+            self.st["power_play"] = p[1]
+            self.st["wakes"] = list(p[2:11])
+            print("[ws<-25] 语音=%d 开机播报=%d 唤醒词=%s" %
+                  (p[0], p[1], p[2:11]), flush=True)
         elif cmd == 26:
             self.st["grade"]["master"] = le16(p, 10)
             self.st["cfg"]["master"] = {"on2": le16(p, 0), "off2": le16(p, 2), "modeId": p[9]}
@@ -574,6 +601,10 @@ class Bridge:
                     sm["moon"] = max(0, min(300, int(float(p))))
                 self.st["sunmoon"] = sm
                 self.send_sunmoon()
+            elif topic == T_VSET:
+                self.set_voice(1 if p.upper() == "ON" else 0)
+            elif topic == T_PPSET:
+                self.set_power_play(1 if p.upper() == "ON" else 0)
             elif topic in T_GRADE_SET.values():
                 k = [x for x, t in T_GRADE_SET.items() if t == topic][0]
                 self.set_grade(k, int(float(p)))
@@ -767,6 +798,25 @@ class Bridge:
         self.send(build(18, head + list(tail)),
                   "日出/日落渐变=%d/%d 启用=%d" % (sm["sun"], sm["moon"], sm["disable"]))
         self.send(build(37, [1]), "读回主灯行程")
+
+    def set_voice(self, on):
+        """语音开关 / 开机播报：cmd 0x17 整帧写（11B 载荷），写完回读 0x18 校验。
+        载荷 = [语音开关, 开机播报, 唤醒词1..9 一热编码]；唤醒词保持当前值不动。"""
+        self.st["voice"] = 1 if on else 0
+        self.write_voice()
+
+    def set_power_play(self, on):
+        self.st["power_play"] = 1 if on else 0
+        self.write_voice()
+
+    def write_voice(self):
+        wake = list(self.st.get("wakes") or [0] * 9)
+        body = [self.st["voice"] & 1, self.st.get("power_play", 1) & 1] + wake[:9]
+        self.send(build(0x17, body), "语音设置 语音=%d 播报=%d" %
+                  (self.st["voice"], self.st.get("power_play", 1)))
+        self.mq.publish(T_VST, "ON" if self.st["voice"] else "OFF", retain=True)
+        self.mq.publish(T_PPST, "ON" if self.st.get("power_play", 1) else "OFF", retain=True)
+        self.send(build(0x18, []), "读回语音设置")
 
     def set_trips(self, k, payload):
         trips = payload.get("trips", [])
