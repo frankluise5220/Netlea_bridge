@@ -6,8 +6,8 @@
  *   fan_entity: sensor.ni_te_li_shui_zu_shi_guang_zhu_deng_feng_shan_dang_wei  # 只读，风扇跟随功率
  *   preset_entity: select.netlea_master_preset
  *
- * 圆环：点圆心 = 开关；沿圆环拖动 = 明度（0-100%）
- * 彩虹条：色相；灰条：饱和
+ * 圆环：点圆心 = 开关；沿圆环拖动 = 选色相（环本身是彩虹色轮）；弧长 = 当前明度
+ * 竖条：饱和；明度（0-100%）
  * 底部：实时功率 / 风扇档位
  */
 (function () {
@@ -193,16 +193,16 @@
         '<div class="hd"><span class="t"></span><span class="p" id="sub"></span></div>' +
         '<div class="ringbar">' +
         '<div class="ring"><svg viewBox="0 0 120 120" id="svg">' +
-        '<circle id="track" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9"/>' +
+        '<g id="hueg"></g>' +
         '<circle id="arc" cx="60" cy="60" r="' + R + '" fill="none" stroke-width="9" ' +
         'stroke-linecap="round"/></svg>' +
         '<div class="mid"><div class="pct" id="pct">--</div>' +
         '<div class="watt" id="watt"></div><div class="onoff" id="onoff"></div></div></div>' +
         '<div class="vcol">' +
-        '<div class="vbox"><div class="vbar" id="huebar"><div class="kn" id="huekn"></div></div>' +
-        '<div class="vlbl">色相</div></div>' +
         '<div class="vbox"><div class="vbar" id="satbar"><div class="kn" id="satkn"></div></div>' +
         '<div class="vlbl">饱和</div></div>' +
+        '<div class="vbox"><div class="vbar" id="bribar"><div class="kn" id="brikn"></div></div>' +
+        '<div class="vlbl">明度</div></div>' +
         '</div></div>' +
         '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
         '<div id="aux"></div>' +
@@ -219,7 +219,24 @@
       svg.addEventListener("pointermove", (e) => this._onMove(e));
       svg.addEventListener("pointerup", (e) => this._onUp(e));
       svg.addEventListener("pointercancel", () => this._onUp(null));
-      const hueBar = this._$("huebar"), satBar = this._$("satbar");
+      // 圆环 = 彩虹色轮（36 段），内圈留白
+      const hueg = this._$("hueg");
+      if (hueg) {
+        const NS = "http://www.w3.org/2000/svg";
+        for (let i = 0; i < 36; i++) {
+          const a0 = (i * 10) * Math.PI / 180, a1 = ((i + 1) * 10) * Math.PI / 180;
+          const x0 = 60 + R * Math.sin(a0), y0 = 60 - R * Math.cos(a0);
+          const x1 = 60 + R * Math.sin(a1), y1 = 60 - R * Math.cos(a1);
+          const p = document.createElementNS(NS, "path");
+          p.setAttribute("d", "M" + x0.toFixed(2) + " " + y0.toFixed(2) + "A" + R + " " + R +
+            " 0 0 1 " + x1.toFixed(2) + " " + y1.toFixed(2));
+          p.setAttribute("fill", "none");
+          p.setAttribute("stroke-width", "9");
+          p.setAttribute("stroke", "hsl(" + (i * 10) + ",90%,55%)");
+          hueg.appendChild(p);
+        }
+      }
+      const satBar = this._$("satbar"), briBar = this._$("bribar");
       const bindBar = (bar, which) => {
         const move = (ev) => {
           ev.preventDefault();
@@ -233,8 +250,8 @@
         bar.addEventListener("pointermove", (ev) => { if (ev.buttons || ev.pressure) move(ev); });
         bar.addEventListener("pointerup", () => { this._touchAt = Date.now(); });
       };
-      if (hueBar) bindBar(hueBar, "hue");
       if (satBar) bindBar(satBar, "sat");
+      if (briBar) bindBar(briBar, "bri");
 
       this._built = true;
       this._buildAux();
@@ -455,44 +472,45 @@
 
     _syncFromState() {
       const hsv = this._hsv;
+      const s = this._st(this._entity);
       this._hg = hsv[0];
       this._sg = hsv[1];
+      const b = s && s.attributes ? s.attributes.brightness : null;
+      this._bg = b != null ? Math.max(0.02, b / 255) : Math.max(0.02, hsv[2]);
       this._paintBars();
       this._paintRing();
     }
 
     _paintBars() {
-      const hb = this._$("huebar"), sb = this._$("satbar");
-      if (!hb || !sb) return;
-      const stops = [];
-      for (let i = 0; i <= 12; i++) stops.push("hsl(" + (i * 30) + ",100%,50%)");
-      hb.style.background = "linear-gradient(to top," + stops.join(",") + ")";
-      const hk = this._$("huekn"), sk = this._$("satkn");
-      hk.style.top = ((1 - (this._hg || 0) / 360) * 100).toFixed(1) + "%";
+      const sb = this._$("satbar"), bb = this._$("bribar");
+      if (!sb || !bb) return;
       const H = Math.round(this._hg || 0);
-      sb.style.background = "linear-gradient(to top,hsl(" + H + ",0%,62%),hsl(" + H + ",100%,52%))";
-      sk.style.top = ((1 - (this._sg == null ? 1 : this._sg)) * 100).toFixed(1) + "%";
+      sb.style.background = "linear-gradient(to top,hsl(" + H + ",0%,64%),hsl(" + H + ",100%,52%))";
+      bb.style.background = "linear-gradient(to top,#1b1b1b,#6d6d6d,hsl(" + H +
+        "," + Math.round((this._sg == null ? 1 : this._sg) * 100) + "%,62%))";
+      this._$("satkn").style.top = ((1 - (this._sg == null ? 1 : this._sg)) * 100).toFixed(1) + "%";
+      this._$("brikn").style.top = ((1 - (this._bg == null ? 1 : this._bg)) * 100).toFixed(1) + "%";
     }
 
     _setBar(which, ev) {
-      const bar = this._$(which === "hue" ? "huebar" : "satbar");
+      const bar = this._$(which === "sat" ? "satbar" : "bribar");
       if (!bar) return;
       const rect = bar.getBoundingClientRect();
       let f = (rect.bottom - ev.clientY) / rect.height;
       f = Math.max(0, Math.min(1, f));
-      if (which === "hue") this._hg = Math.round(f * 360);
-      else this._sg = f;
+      if (which === "sat") this._sg = f;
+      else this._bg = 0.02 + f * 0.98;
       this._paintBars();
-      const v = Math.max(0.02, this._hsv[2], this._on ? this._hsv[2] : 0.9);
-      this._send(hsv2rgb(this._hg, this._sg, v));
+      this._paintRing();
+      this._send(hsv2rgb(this._hg || 0, which === "sat" ? this._sg : this._sg, this._bg));
     }
 
     _paintRing() {
-      const hsv = this._hsv;
       const on = this._on;
-      const v = hsv[2];
-      const hue = hsv[0], s = hsv[1];
-      const base = "hsl(" + hue + "," + Math.round(s * 100) + "%,52%)";
+      const v = this._bg == null ? this._hsv[2] : this._bg;
+      const hue = this._hg == null ? this._hsv[0] : this._hg;
+      const s = this._sg == null ? this._hsv[1] : this._sg;
+      const base = "hsl(" + Math.round(hue) + "," + Math.round(s * 100) + "%,52%)";
       const arc = this._$("arc");
       const len = Math.max(0.06, on ? v : 0) * C;
       arc.setAttribute("stroke-dasharray", len.toFixed(1) + " " + C.toFixed(1));
@@ -500,8 +518,6 @@
       arc.setAttribute("stroke", on ? base : "var(--secondary-text-color)");
       arc.style.transform = "rotate(-90deg)";
       arc.style.transformOrigin = "60px 60px";
-      const track = this._$("track");
-      track.setAttribute("stroke", "var(--divider-color, rgba(0,0,0,.12))");
       this._$("pct").textContent = on ? Math.round(v * 100) + "%" : "关";
       const pw = this._$("pw").textContent;
       this._$("watt").textContent = on ? pw : "";
@@ -533,13 +549,13 @@
       this._dragging = true;
       this._touchAt = Date.now();
       this._$("svg").setPointerCapture(e.pointerId);
-      this._setBright(e);
+      this._setHue(e);
     }
 
     _onMove(e) {
       if (!this._dragging) return;
       this._touchAt = Date.now();
-      this._setBright(e);
+      this._setHue(e);
     }
 
     _onUp(e) {
@@ -549,26 +565,19 @@
       this._commit();
     }
 
-    _setBright(e) {
+    _setHue(e) {
       const { frac } = this._angleFrac(e);
-      const v = 0.02 + Math.max(0, Math.min(1, frac)) * 0.98;
-      const hue = this._hg || 0;
-      const sat = this._sg == null ? 1 : this._sg;
-      const rgb = hsv2rgb(hue, sat, v);
-      // 环上的圆弧跟着手指走
-      const arc = this._$("arc");
-      const len = v * C;
-      arc.setAttribute("stroke-dasharray", len.toFixed(1) + " " + C.toFixed(1));
-      arc.setAttribute("stroke", "hsl(" + hue + "," + Math.round(sat * 100) + "%,52%)");
-      this._$("pct").textContent = Math.round(v * 100) + "%";
-      this._send(rgb);
+      this._hg = Math.round(Math.max(0, Math.min(1, frac)) * 360) % 360;
+      this._paintBars();
+      this._paintRing();
+      this._send(hsv2rgb(this._hg, this._sg == null ? 1 : this._sg, this._bg == null ? 1 : this._bg));
     }
 
     _commit() { this._touchAt = Date.now(); this._send(this._lastRgb); }
 
     _send(rgb) {
       if (!this._hass) return;
-      if (!rgb) rgb = hsv2rgb(this._hg || 0, this._sg == null ? 1 : this._sg, Math.max(0.02, this._hsv[2]));
+      if (!rgb) rgb = hsv2rgb(this._hg || 0, this._sg == null ? 1 : this._sg, this._bg == null ? 1 : this._bg);
       this._lastRgb = rgb;
       const now = Date.now();
       const gap = 110;
