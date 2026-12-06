@@ -283,10 +283,11 @@
         sl.addEventListener("change", () => { this._touchAux[k] = Date.now(); });
         fol.addEventListener("click", () => {
           const st = this._st(a.follow);
-          const cur = st ? st.state : "手动";
+          const cur = st ? st.state : "手动控制";
+          const manual = cur === "手动控制" || cur === "手动";
           this._hass.callService("select", "select_option", {
             entity_id: a.follow,
-            option: cur === "手动" ? "随主灯亮" : "手动",
+            option: manual ? "随主灯亮" : "手动控制",
           });
         });
         box.appendChild(row);
@@ -338,8 +339,8 @@
         }
         const fol = row.querySelector(".fol");
         const fs = this._st(a.follow);
-        const state = fs ? fs.state : "手动";
-        const manual = state === "手动";
+        const state = fs ? fs.state : "手动控制";
+        const manual = state === "手动控制" || state === "手动";
         fol.textContent = manual ? "手动" : "跟随";
         fol.classList.toggle("on", !manual);
       });
