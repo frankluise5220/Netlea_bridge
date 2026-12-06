@@ -107,6 +107,7 @@
     "border-color:transparent;font-weight:600}",
     ".auxrow{display:flex;align-items:center;gap:6px;margin-top:6px}",
     ".ic{--mdc-icon-size:15px;color:var(--secondary-text-color);flex:0 0 auto}",
+    ".vlb{font-size:11px;color:var(--secondary-text-color);flex:0 0 auto;margin-right:12px}",
     ".tg{position:relative;width:28px;height:15px;border-radius:8px;border:none;padding:0;flex:0 0 auto;",
     "background:var(--divider-color,rgba(0,0,0,.2));cursor:pointer;transition:background .15s}",
     ".tg i{position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;",
@@ -277,8 +278,12 @@
           const ic = document.createElement("ha-icon");
           ic.className = "ic";
           ic.setAttribute("icon", v.icon || "mdi:toggle-switch");
+          const lb = document.createElement("span");
+          lb.className = "vlb";
+          lb.textContent = v.label;
           row.appendChild(b);
           row.appendChild(ic);
+          row.appendChild(lb);
         });
         vox.appendChild(row);
       }
