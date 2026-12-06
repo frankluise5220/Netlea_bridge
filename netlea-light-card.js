@@ -66,6 +66,9 @@
     ".vlbl{font-size:9px;line-height:1.1;color:var(--secondary-text-color)}",
     ".mid{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;",
     "align-items:center;justify-content:center;pointer-events:none;gap:0}",
+    ".dot{position:absolute;width:12px;height:12px;border-radius:50%;box-sizing:border-box;",
+    "border:2px solid #fff;transform:translate(-50%,-50%);pointer-events:none;",
+    "box-shadow:0 0 0 1px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.4)}",
     ".pct{font-size:24px;font-weight:700;color:#fff;line-height:1.1;text-shadow:0 1px 4px rgba(0,0,0,.65)}",
     ".watt{font-size:11px;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}",
     ".onoff{font-size:10px;letter-spacing:.06em;color:#fff;margin-top:1px;text-shadow:0 1px 4px rgba(0,0,0,.65)}",
@@ -199,6 +202,7 @@
         '<div class="hd"><span class="t"></span><span class="p" id="sub"></span></div>' +
         '<div class="ringbar"><div class="ring">' +
         '<canvas id="wheel"></canvas>' +
+        '<div class="dot" id="dot"></div>' +
         '<div class="mid"><div class="pct" id="pct">--</div>' +
         '<div class="onoff" id="onoff"></div></div>' +
         '</div></div>' +
@@ -222,6 +226,12 @@
         wheel.addEventListener("pointercancel", () => this._onUp(null));
       }
       this._drawWheel();
+      if (wheel && window.ResizeObserver) {
+        try {
+          this._ro = new ResizeObserver(() => { if (this._built) this._paintRing(); });
+          this._ro.observe(wheel);
+        } catch (_) { }
+      }
       const brt = this._$("brt");
       if (brt) {
         brt.addEventListener("input", () => {
@@ -498,6 +508,22 @@
       if (pct) pct.textContent = on ? Math.round(v * 100) + "%" : "关";
       const oo = this._$("onoff");
       if (oo) oo.textContent = on ? "已开" : "已关";
+      const hsv = this._hsv;
+      if (!this._dragging) this._paintDot(hsv[0], hsv[1]);
+    }
+
+    _paintDot(hue, sat) {
+      const dot = this._$("dot"), cv = this._$("wheel"), host = dot && dot.parentElement;
+      if (!dot || !cv || !host) return;
+      const cr = cv.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      if (!cr.width || !hr.width) return;
+      const R2 = cr.width / 2;
+      const rad = (hue * Math.PI) / 180;
+      const x = (cr.left - hr.left) + cr.width / 2 + Math.sin(rad) * sat * R2;
+      const y = (cr.top - hr.top) + cr.height / 2 - Math.cos(rad) * sat * R2 * (cr.height / cr.width);
+      dot.style.left = x.toFixed(1) + "px";
+      dot.style.top = y.toFixed(1) + "px";
+      dot.style.background = "hsl(" + Math.round(hue) + "," + Math.round(sat * 100) + "%,52%)";
     }
 
     _wheelPick(ev) {
@@ -541,6 +567,7 @@
 
     _setColor(hue, sat) {
       const v = Math.max(0.02, this._hsv[2], this._on ? this._hsv[2] : 0.8);
+      this._paintDot(hue, sat);
       this._send(hsv2rgb(hue, sat, v));
     }
 
