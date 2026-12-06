@@ -144,6 +144,8 @@
       this._pending = null;
       this._dragging = false;
       this._touchAux = {};
+      this._dotH = null;      // 用户手选的色相/饱和（设备量化后回读会略微不同，这里保留用户意图）
+      this._dotS = null;
     }
 
     setConfig(config) {
@@ -370,6 +372,12 @@
       return rgb2hsv(rgb[0], rgb[1], rgb[2]);
     }
 
+    get _hs() {
+      if (this._dotH != null) return [this._dotH, this._dotS];
+      const hsv = this._hsv;
+      return [hsv[0], hsv[1]];
+    }
+
     _paintAll() {
       this._paintChips();
       this._paintAux();
@@ -425,6 +433,7 @@
       if (!this._grp || !this._psMap[this._grp]) this._grp = this._groupOf(ps.state);
       if (this._psLast !== ps.state) {              // 状态被外部改（自动化/APP）时跟随到对应组
         this._psLast = ps.state;
+        if (ps.state.indexOf("自定义") < 0) { this._dotH = null; this._dotS = null; }  // 切成具体预设才作废手选色
         const g = this._groupOf(ps.state);
         if (g && g !== this._grp) { this._grp = g; this._renderItems(); }
       }
@@ -510,8 +519,8 @@
       if (pct) pct.textContent = on ? Math.round(v * 100) + "%" : "关";
       const oo = this._$("onoff");
       if (oo) oo.textContent = on ? "已开" : "已关";
-      const hsv = this._hsv;
-      if (!this._dragging) this._paintDot(hsv[0], hsv[1]);
+      const hs = this._hs;
+      if (!this._dragging) this._paintDot(hs[0], hs[1]);
     }
 
     _paintDot(hue, sat) {
@@ -569,13 +578,15 @@
 
     _setColor(hue, sat) {
       const v = Math.max(0.02, this._hsv[2], this._on ? this._hsv[2] : 0.8);
+      this._dotH = hue;
+      this._dotS = sat;
       this._paintDot(hue, sat);
       this._send(hsv2rgb(hue, sat, v));
     }
 
     _sendBright(v) {
-      const hsv = this._hsv;
-      this._send(hsv2rgb(hsv[0], hsv[1], Math.max(0.02, v)));
+      const hs = this._hs;
+      this._send(hsv2rgb(hs[0], hs[1], Math.max(0.02, v)));
     }
 
     _commit() { this._touchAt = Date.now(); this._send(this._lastRgb); }
@@ -583,8 +594,8 @@
     _send(rgb) {
       if (!this._hass) return;
       if (!rgb) {
-        const hsv = this._hsv;
-        rgb = hsv2rgb(hsv[0], hsv[1], Math.max(0.02, hsv[2]));
+        const hs = this._hs;
+        rgb = hsv2rgb(hs[0], hs[1], Math.max(0.02, this._hsv[2]));
       }
       this._lastRgb = rgb;
       const now = Date.now();
