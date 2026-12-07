@@ -119,7 +119,7 @@
     "background:#fff;transition:left .15s;box-shadow:0 1px 1px rgba(0,0,0,.25)}",
     ".tg.on{background:var(--primary-color,#0aa)}",
     ".tg.on i{left:15px}",
-    ".hd .pwr{flex:0 0 auto;margin-left:2px}",
+    ".hd .pwr{flex:0 0 auto;margin-left:auto}",
     ".fol.on{color:var(--primary-color,#0aa);border-color:var(--primary-color,#0aa)}",
     ".ft{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}",    ".chip{flex:1 1 0;min-width:0;background:var(--secondary-background-color,rgba(0,0,0,.05));",
     "border-radius:8px;padding:4px 8px;display:flex;align-items:center;gap:4px}",
@@ -195,7 +195,7 @@
       const wrap = document.createElement("ha-card");
       wrap.className = "card";
       wrap.innerHTML =
-        '<div class="hd"><span class="t"></span><span class="p" id="sub"></span>' +
+        '<div class="hd"><span class="t"></span>' +
         '<button class="tg pwr" id="pwr" title="开关灯"><i></i></button></div>' +
         '<div class="ringbar"><div class="ring">' +
         '<canvas id="wheel"></canvas>' +
@@ -409,7 +409,8 @@
       const f = this._st(this._fanEntity);
       this._$("fan").textContent = f ? f.state + " 档" : "-";
       const ps = this._st(this._presetEntity);
-      this._$("sub").textContent = ps ? ps.state : "";
+      const sub = this._$("sub");
+      if (sub && ps) sub.textContent = ps.state;
       const nm = this._root.querySelector(".hd .t");
       nm.textContent = this._name;
       this._paintPresets(ps);
