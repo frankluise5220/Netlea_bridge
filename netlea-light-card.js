@@ -492,6 +492,11 @@
       const brt = this._$("brt");
       const s = this._st(this._entity);
       if (brt && !this._dragging && Date.now() - this._touchAt > 1500) {
+        if (!this._on) {                            // 关灯时滑条留在最左，不拿回读值把条拽回右边
+          brt.value = 1;
+          brt.style.setProperty("--p", "1%");
+          return;
+        }
         const b = s && s.attributes ? s.attributes.brightness : null;
         const v = b != null ? b / 255 : this._hsv[2];
         const pct = Math.max(2, Math.round(v * 100));
