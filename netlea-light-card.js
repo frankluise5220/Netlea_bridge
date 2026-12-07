@@ -49,8 +49,8 @@
     "ha-card.card{padding:10px 12px 9px;position:relative;display:flex;flex-direction:column;justify-content:space-between;height:100%;",
     "width:100%;max-width:100%;box-sizing:border-box;margin:0;overflow:hidden}",
     ".card > .hd{margin:0}",
-    ".hd{display:flex;align-items:baseline;gap:8px}",
-    ".hd .t{font-size:14px;font-weight:600;color:var(--primary-text-color)}",
+    ".hd{display:flex;align-items:center;gap:8px}",
+    ".hd .t{font-size:14px;font-weight:600;line-height:1.3;color:var(--primary-text-color)}",
     ".hd .p{margin-left:auto;font-size:11px;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--secondary-text-color)}",
     ".ringbar{display:flex;align-items:center;gap:6px;margin:2px 0 0}",
     ".ring{position:relative;flex:1 1 auto;display:flex;justify-content:center}",
@@ -119,6 +119,7 @@
     "background:#fff;transition:left .15s;box-shadow:0 1px 1px rgba(0,0,0,.25)}",
     ".tg.on{background:var(--primary-color,#0aa)}",
     ".tg.on i{left:15px}",
+    ".hd .pwr{flex:0 0 auto;margin-left:2px}",
     ".fol.on{color:var(--primary-color,#0aa);border-color:var(--primary-color,#0aa)}",
     ".ft{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}",    ".chip{flex:1 1 0;min-width:0;background:var(--secondary-background-color,rgba(0,0,0,.05));",
     "border-radius:8px;padding:4px 8px;display:flex;align-items:center;gap:4px}",
@@ -194,7 +195,8 @@
       const wrap = document.createElement("ha-card");
       wrap.className = "card";
       wrap.innerHTML =
-        '<div class="hd"><span class="t"></span><span class="p" id="sub"></span></div>' +
+        '<div class="hd"><span class="t"></span><span class="p" id="sub"></span>' +
+        '<button class="tg pwr" id="pwr" title="开关灯"><i></i></button></div>' +
         '<div class="ringbar"><div class="ring">' +
         '<canvas id="wheel"></canvas>' +
         '<div class="dot" id="dot"></div>' +
@@ -250,6 +252,15 @@
 
       const psel = this._$("psel");
       if (psel) psel.addEventListener("change", () => this._pick(psel.value));
+
+      const pwr = this._$("pwr");
+      if (pwr) {
+        pwr.addEventListener("click", () => {
+          this._touchAt = Date.now();
+          const on = this._on;
+          this._hass.callService("light", on ? "turn_off" : "turn_on", { entity_id: this._entity });
+        });
+      }
 
       this._built = true;
       this._buildAux();
@@ -495,6 +506,8 @@
       if (pct) pct.textContent = on ? Math.round(v * 100) + "%" : "关";
       const oo = this._$("onoff");
       if (oo) oo.textContent = on ? "已开" : "已关";
+      const pwr = this._$("pwr");
+      if (pwr) pwr.classList.toggle("on", on);
       const btl = this._$("btl");
       if (btl) btl.textContent = on ? "明度" : "已关";
       const hs = this._hs;
