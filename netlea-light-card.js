@@ -97,22 +97,15 @@
     "hsl(240,100%,50%),hsl(270,100%,50%),hsl(300,100%,50%),hsl(330,100%,50%),hsl(360,100%,50%))}",
     ".sec{display:flex;align-items:center;gap:6px;margin:7px 0 3px;font-size:10px;white-space:nowrap;",
     "color:var(--secondary-text-color);letter-spacing:.04em}",
-    ".psw{display:flex;flex-wrap:wrap;gap:5px;align-items:center}\n    #grp{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}\n    #grp::-webkit-scrollbar{display:none}",
-    ".psw+.psw{margin-top:5px}",
-    "#itm{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;",
-    "-webkit-overflow-scrolling:touch}",
-    "#itm::-webkit-scrollbar{display:none}",
-    "#itm .pchip{flex:0 0 auto}",
-    ".gchip{white-space:nowrap;flex:0 0 auto;border:none;background:none;font:inherit;font-size:12px;line-height:1.2;",
-    "color:var(--secondary-text-color);padding:1px 1px;margin-right:7px;cursor:pointer;",
-    "border-bottom:2px solid transparent;transition:color .15s,border-color .15s}",
-    ".gchip.on{color:var(--primary-color,#0aa);border-bottom-color:var(--primary-color,#0aa);font-weight:600}",
-    ".pchip{border:1px solid var(--divider-color,rgba(0,0,0,.15));background:transparent;",
-    "color:var(--primary-text-color);font:inherit;font-size:12px;line-height:1.2;",
-    "white-space:nowrap;padding:4px 9px;border-radius:8px;cursor:pointer;transition:background .15s,color .15s}",
-    ".pchip:active{transform:scale(.97)}",
-    ".pchip.on{background:var(--primary-color,#0aa);color:var(--text-primary-color,#fff);",
-    "border-color:transparent;font-weight:600}",
+    ".psrow{display:flex;align-items:center;gap:6px;margin-top:6px}",
+    "select#psel{-webkit-appearance:none;appearance:none;flex:1 1 auto;min-width:0;width:100%;",
+    "height:24px;box-sizing:border-box;border:1px solid var(--divider-color,rgba(0,0,0,.15));",
+    "border-radius:7px;background:transparent;color:var(--primary-text-color);",
+    "font:inherit;font-size:12px;line-height:1.2;padding:0 20px 0 8px;cursor:pointer;",
+    "background-image:linear-gradient(45deg,transparent 50%,var(--secondary-text-color) 50%),",
+    "linear-gradient(135deg,var(--secondary-text-color) 50%,transparent 50%);",
+    "background-position:calc(100% - 11px) 10px,calc(100% - 6px) 10px;",
+    "background-size:5px 5px,5px 5px;background-repeat:no-repeat}",
     ".auxrow{display:flex;align-items:center;gap:5px;margin-top:6px;width:100%;box-sizing:border-box}",
     ".ic{--mdc-icon-size:15px;color:var(--secondary-text-color);flex:0 0 auto}",
     ".vlb{font-size:11px;color:var(--secondary-text-color);flex:0 0 auto;margin-right:12px}",
@@ -210,7 +203,7 @@
         '</div></div>' +
         '<div class="auxrow"><span class="rl" id="btl" title="点一下开关灯">明度</span>' +
         '<input id="brt" type="range" min="1" max="100" step="1" value="100"></div>' +
-        '<div class="psw" id="grp"></div><div class="psw" id="itm"></div>' +
+        '<div class="psrow"><span class="rl">预设</span><select id="psel"></select></div>' +
         '<div id="aux"></div>' +
         '<div id="vox"></div>' +
         '<div class="ft">' +
@@ -254,6 +247,9 @@
           this._hass.callService("light", on ? "turn_off" : "turn_on", { entity_id: this._entity });
         });
       }
+
+      const psel = this._$("psel");
+      if (psel) psel.addEventListener("change", () => this._pick(psel.value));
 
       this._built = true;
       this._buildAux();
@@ -409,12 +405,11 @@
     }
 
     _paintPresets(ps) {
-      const grpBox = this._$("grp");
-      const itmBox = this._$("itm");
-      if (!grpBox || !ps) return;
+      const sel = this._$("psel");
+      if (!sel || !ps) return;
       const opts = (ps.attributes && ps.attributes.options) || [];
       const sig = opts.join("|");
-      if (this._psSig !== sig) {                    // 选项变了才重建按钮
+      if (this._psSig !== sig) {                    // 选项变了才重建下拉
         this._psSig = sig;
         this._psMap = {};                           // {组: [{opt,label}]}
         opts.forEach((o) => {
@@ -423,60 +418,24 @@
           else { g = "自定义"; lab = o.replace(/（.*$/, ""); }
           (this._psMap[g] = this._psMap[g] || []).push({ opt: o, label: lab });
         });
-        grpBox.innerHTML = "";
-        itmBox.innerHTML = "";
+        sel.innerHTML = "";
         Object.keys(this._psMap).forEach((g) => {
-          const b = document.createElement("button");
-          b.className = "gchip";
-          b.dataset.grp = g;
-          b.textContent = g;
-          b.addEventListener("click", () => {
-            const cur = this._st(this._presetEntity);
-            const inside = cur && this._psMap[g].some((x) => x.opt === cur.state);
-            this._grp = g;
-            this._renderItems();
-            if (!inside) this._pick(this._psMap[g][0].opt);   // 点组=切到该组第一个
+          const og = document.createElement("optgroup");
+          og.label = g;
+          this._psMap[g].forEach((x) => {
+            const op = document.createElement("option");
+            op.value = x.opt;
+            op.textContent = x.label;
+            og.appendChild(op);
           });
-          grpBox.appendChild(b);
+          sel.appendChild(og);
         });
-        this._grp = this._groupOf(ps.state);
-        this._renderItems();
       }
-      if (!this._grp || !this._psMap[this._grp]) this._grp = this._groupOf(ps.state);
-      if (this._psLast !== ps.state) {              // 状态被外部改（自动化/APP）时跟随到对应组
+      if (sel.value !== ps.state) sel.value = ps.state;
+      if (this._psLast !== ps.state) {              // 状态被外部改（自动化/APP）时跟着变
         this._psLast = ps.state;
         if (ps.state.indexOf("自定义") < 0) { this._dotH = null; this._dotS = null; }  // 切成具体预设才作废手选色
-        const g = this._groupOf(ps.state);
-        if (g && g !== this._grp) { this._grp = g; this._renderItems(); }
       }
-      const cur = ps.state;
-      grpBox.querySelectorAll(".gchip").forEach((b) => {
-        b.classList.toggle("on", b.dataset.grp === this._grp);
-      });
-      itmBox.querySelectorAll(".pchip").forEach((b) => {
-        b.classList.toggle("on", b.dataset.opt === cur);
-      });
-    }
-
-    _groupOf(state) {
-      for (const g of Object.keys(this._psMap || {})) {
-        if (this._psMap[g].some((x) => x.opt === state)) return g;
-      }
-      return Object.keys(this._psMap || {})[0];
-    }
-
-    _renderItems() {
-      const box = this._$("itm");
-      if (!box) return;
-      box.innerHTML = "";
-      (this._psMap[this._grp] || []).forEach((x) => {
-        const b = document.createElement("button");
-        b.className = "pchip";
-        b.dataset.opt = x.opt;
-        b.textContent = x.label;
-        b.addEventListener("click", () => this._pick(x.opt));
-        box.appendChild(b);
-      });
     }
 
     _pick(opt) {
@@ -642,7 +601,6 @@
     preview: true,
   });
 })();
-
 
 
 
