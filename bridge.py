@@ -40,6 +40,8 @@ MQ = CFG.get("mqtt") or {"host": "", "port": 1883, "username": "",
 
 B = "netlea/tank_light"
 T_AVAIL = B + "/availability"
+# 云端会话状态：ok / 被其它设备登录（APP 重新登录会把桥接挤下线，表现为连上即断）
+T_SESS = B + "/session"
 T_MSTATE, T_MCMD = B + "/state", B + "/set"
 T_DBG_SEND = B + "/debug/send"
 T_DBG_STATE = B + "/debug/state20"
@@ -258,6 +260,7 @@ class Bridge:
         self.q = queue.Queue()
         self.ws = None
         self.online = False
+        self.session = "ok"          # ok / 会话被抢占的文字说明
         self.st = {"on": {"master": None, "spot": None, "atmo": None},
                    "mode": {"master": 0, "spot": 0, "atmo": 0},
                    "ch": dict(DEFAULT_CH),
@@ -385,7 +388,11 @@ class Bridge:
             pub("sensor", "netlea_%s_mode" % k, {
                 "name": "%s运行模式" % label, "state_topic": T_MODE[k],
                 "icon": "mdi:cog", "entity_category": "diagnostic"})
-        print("[mqtt->] discovery published (25 实体)", flush=True)
+        # 云端会话状态（诊断）：APP 在别处登录会把 token 顶掉，这里直说原因
+        pub("sensor", "netlea_cloud_session", {
+            "name": "云端会话", "state_topic": T_SESS,
+            "icon": "mdi:account-key", "entity_category": "diagnostic"})
+        print("[mqtt->] discovery published (26 实体)", flush=True)
 
     def pub_all(self):
         s = self.st
@@ -451,11 +458,30 @@ class Bridge:
             o = json.loads(raw)
         except Exception:
             return
+        if not isinstance(o, dict):
+            return
+        # 单点登录：APP 重新登录后，本连接会被服务器以 409 踢掉（连上 0.1 秒即断）
+        if o.get("code") == 409:
+            msg = o.get("msg") or "您的账号已在其他设备登录"
+            self.online = False
+            self.session = msg
+            print("[ws] 会话被抢占：%s（实体置为不可用，请到 APP 用离线模式或重新获取 token）"
+                  % msg, flush=True)
+            try:
+                self.mq.publish(T_AVAIL, "offline", retain=True)
+                self.mq.publish(T_SESS, msg, retain=True)
+            except Exception:
+                pass
+            return
         t, body = o.get("msgType"), o.get("msgBody")
         if t == "1001" and isinstance(body, list):
-            self.online = True
-            self.mq.publish(T_AVAIL, "online", retain=True)
-            print("[ws] online devices=%s" % body, flush=True)
+            self.online = bool(body)          # 设备列表为空 = 账号下没有在线设备
+            if self.online:
+                self.session = "ok"
+                self.mq.publish(T_SESS, "ok", retain=True)
+            self.mq.publish(T_AVAIL, "online" if self.online else "offline", retain=True)
+            print("[ws] online devices=%s%s" % (
+                body, "" if self.online else "  ← 账号下无在线设备，实体置为不可用"), flush=True)
             return
         if t != "1002" or not isinstance(body, dict) or "message" not in body:
             return
@@ -891,7 +917,8 @@ class Bridge:
                 self.ws = None
                 self.online = False
                 self.mq.publish(T_AVAIL, "offline", retain=True)
-                time.sleep(5)
+                # 会话被抢占时别 5 秒一次硬撞，放缓到 60 秒；正常断线仍 5 秒重连
+                time.sleep(60 if self.session != "ok" else 5)
 
 
 WEB_ROOT = os.environ.get("NETLEA_WWW", "/app/www")
@@ -979,6 +1006,7 @@ def _status():
     return {"configured": _ready(), "running": running,
             "accept_risk": CFG.get("accept_risk") is True,
             "device_id": DEV, "token_set": bool(TOK),
+            "session": getattr(b, "session", "ok") if b else "ok",
             "mqtt_host": (MQ or {}).get("host"), "mqtt_port": (MQ or {}).get("port"),
             "presets": PRESET_NAMES, "state": st}
 
@@ -1085,8 +1113,28 @@ class WebHandler(http.server.SimpleHTTPRequestHandler):
                     "code": str(d.get("code") or "").strip()}
             r = v3_call("POST", "/V3/Api/appuser/loginBycode", body=body)
             tok = r.get("token") or r.get("data", {}).get("token") if isinstance(r, dict) else None
-            return self._json({"ok": bool(tok), "token": tok, "msg": r.get("msg"),
-                               "raw": None if tok else r})
+            if not tok:
+                return self._json({"ok": False, "msg": r.get("msg"),
+                                   "raw": r})
+            # 已有完整配置（设备ID/MQTT 都在）就直接写盘 + 热启动，用户不用再点保存
+            cfg = dict(CFG)
+            saved = False
+            if cfg.get("device_id") and (cfg.get("mqtt") or {}).get("host"):
+                cfg["token"] = tok
+                cfg["accept_risk"] = True
+                try:
+                    _save_cfg(cfg)
+                    apply_cfg(cfg)
+                    bridge_stop()
+                    time.sleep(0.5)
+                    bridge_start()
+                    saved = True
+                except Exception as e:
+                    return self._json({"ok": True, "token": tok, "saved": False,
+                                       "msg": "登录成功但写配置失败: %r" % e})
+            return self._json({"ok": True, "token": tok, "saved": saved,
+                               "msg": "登录成功，token 已更新并重启桥接" if saved
+                               else "登录成功，请把 token 填入下方再保存"})
 
         if p == "/api/verify":   # 校验用户手填的 token 是否有效
             tok = str(d.get("token") or "").strip()

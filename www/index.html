@@ -219,8 +219,11 @@ async function refreshStatus() {
   pill("p1", s.configured ? "配置：完整" : "配置：待填写", s.configured ? "ok" : "bad");
   pill("p2", s.running ? "桥接：运行中" : "桥接：未启动", s.running ? "run" : "bad");
   const st = s.state || {};
-  pill("p3", st.online ? "设备：在线" : (s.running ? "设备：连接中" : "设备：—"),
-       st.online ? "ok" : (s.running ? "run" : ""));
+  const conflict = s.session && s.session !== "ok";
+  pill("p3", conflict ? "设备：账号被抢占"
+       : (st.online ? "设备：在线" : (s.running ? "设备：连接中" : "设备：—")),
+       conflict ? "bad" : (st.online ? "ok" : (s.running ? "run" : "")));
+  if (conflict) setMsg("msgLogin", "会话被抢占：" + s.session + "（在 APP 里用离线模式，或在下面重新获取 token）", "err");
 
   PRESETS = s.presets || [];
   const sel = $("preset");
@@ -275,7 +278,9 @@ $("btnLogin").onclick = async () => {
   TOKEN = r.token;
   $("token").value = r.token;
   $("tokBox").classList.remove("hide");
-  setMsg("msgLogin", "登录成功，token 已填入", "ok");
+  setMsg("msgLogin", r.msg || (r.saved ? "登录成功，token 已更新并重启桥接"
+                                      : "登录成功，请把 token 填入下方再保存"),
+         r.saved ? "ok" : "ok");
   refreshStatus();
 };
 

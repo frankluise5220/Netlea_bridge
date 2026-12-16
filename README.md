@@ -65,12 +65,13 @@ NAS 容器 netlea-bridge  (--network host, python:3.11-slim)
   ├─ MQTT publish → <MQTT-IP>:1883  (homeassistant discovery prefix)
   └─ 8099 端口的静态服务 → 给 HA 前端下发 netlea-light-card.js（带 CORS 头）
 HA (<HA-IP>:8123)
-  └─ MQTT 集成自动发现 25 个实体 + custom:netlea-light-card 卡片
+  └─ MQTT 集成自动发现 26 个实体 + custom:netlea-light-card 卡片
 ```
 
 约束与坑（务必先读 `docs/尼特利水族时光接入HA-2026-11-23.md` 第十二节）：
 
 - **不要再新开一条同 token 的 WS 连接**，厂商云一个账号只允许一条，会把常驻桥踢下线。
+- **单点登录**：在手机 APP 里重新登录云端，桥接的 token 立即失效，服务器会回 `{"code":409,"msg":"您的账号已在其他设备登录…"}` 并断开（日志表现为 `connected` 紧接着连接丢失、反复循环）。桥接已识别这种情况：把实体置 `unavailable`、`sensor.…_yun_duan_hui_hua` 写成 409 原文、重连间隔放缓到 60s。恢复办法是在 APP 里用「离线模式」，或在网页向导重新走一次手机号验证码登录（登录成功会直接写盘并热重启桥接，不用再点保存）。
 - 任何「查状态」都不要用 `cmd5`（那是灯具初始化，会重载设备存储状态）；用 `cmd21`。
 - `cmd16` 只改实时输出、不落盘；`grade`（档位）和 `modeId` 必须再走 `cmd26` 才持久。
 - 四通道字节顺序是 **R, W(白), G, B**（不是 R,G,W,B）。
@@ -87,6 +88,7 @@ HA (<HA-IP>:8123)
 | 预设 | `select.netlea_master_preset` | 原生 4 / 自然 4 / 增艳 4 / 自定义，共 13 项 |
 | 功率读数 | `sensor.ni_te_li_shui_zu_shi_guang_zhu_deng_gong_lu` | 按预设+档位查原厂表得出 W |
 | 射灯 / 氛围灯 | `light.netlea_tank_spot` / `light.netlea_tank_atmo` | 各自的开关、亮度、跟随模式 |
+| 云端会话 | `sensor.ni_te_li_shui_zu_shi_guang_yun_duan_hui_hua` | **诊断**。`ok` 正常；出现文字即 token 被 APP 登录顶掉，同时所有实体转 `unavailable` |
 
 ## 安装（网页版）
 
@@ -113,11 +115,13 @@ docker compose up -d
 
 浏览器打开 `http://<主机IP>:8099/`，配置页最上方是声明卡片，勾选「我已阅读并同意免责声明」后再填三步：
 
-1. **登录**：手机号 → 「获取验证码」→ 填短信码 → 「登录并获取授权」（拿到 token）。
+1. **登录**：手机号 → 「获取验证码」→ 填短信码 → 「登录并获取授权」（拿到 token）。**如果之前已经配好过（设备 ID 与 MQTT 都在），登录成功会直接写盘并热重启桥接，不用再点保存**——换 token 就是一步。
 2. **灯具设备 ID**：灯的 MAC 去掉冒号转大写（APP 设备详情能看，或路由器 DHCP 列表按 MAC 找）。
 3. **MQTT**：broker 地址/端口/账号/密码，前缀保持 `homeassistant`。
 
 点「保存并启动桥接」→ 状态条变成「配置完整 / 运行中 / 设备在线」，HA 里会自动出现 `light.netlea_tank_light` 等实体。这时就可以在 HA 或网页「控制」页开灯、换预设、调档位。
+
+> 状态条显示「设备：账号被抢占」= 手机 APP 刚在云端登录过，把桥接挤下线了。到 APP 切「离线模式」，或在配置页重新走一次验证码登录即可；桥接这时已经把所有实体标成不可用，不会再假装在线。
 
 ### 目录与端口说明
 
